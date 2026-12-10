@@ -1,0 +1,367 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Registry of administrator UIDs authorized to configure rules and approve vacations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the administrator.",
+          "maxLength": 254
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "UID of the administrator who granted access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII profile for an authenticated user (email isolated from shared team reads).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full display name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Non-PII public team directory entry for calendar display, team filtering, and vacation balance.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "User UID or member identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Predefined login username for username/password access.",
+          "maxLength": 60
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Collaborator name shown on the calendar.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "team": {
+          "type": "string",
+          "description": "Team or department name.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "vacationBalance": {
+          "type": "integer",
+          "description": "Total annual vacation day entitlement (0 to 60)."
+        },
+        "minVacationDate": {
+          "type": "string",
+          "description": "Optional earliest allowed vacation date for this collaborator (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "maxVacationDate": {
+          "type": "string",
+          "description": "Optional latest allowed vacation date for this collaborator (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "collaborator"],
+          "description": "Authorization role inside the team workspace."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the collaborator is active in the team directory."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "team", "vacationBalance", "role", "isActive", "updatedAt"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Administrator-configured vacation scheduling window, registration window, simultaneous limits, and team list.",
+      "type": "object",
+      "properties": {
+        "vacationWindowStart": {
+          "type": "string",
+          "description": "Earliest allowed vacation start date (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "vacationWindowEnd": {
+          "type": "string",
+          "description": "Latest allowed vacation end date (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "registrationOpenDate": {
+          "type": "string",
+          "description": "Start date when collaborators can submit requests (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "registrationCloseDate": {
+          "type": "string",
+          "description": "End date when collaborators can submit requests (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "maxSimultaneousPerTeam": {
+          "type": "integer",
+          "description": "Maximum simultaneous collaborators on vacation per team."
+        },
+        "teams": {
+          "type": "array",
+          "description": "List of active team names (max 30)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the administrator who updated settings.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "vacationWindowStart",
+        "vacationWindowEnd",
+        "registrationOpenDate",
+        "registrationCloseDate",
+        "maxSimultaneousPerTeam",
+        "teams",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "VacationRequest": {
+      "title": "VacationRequest",
+      "description": "Vacation request submitted by a collaborator or administrator containing 1 to 3 periods.",
+      "type": "object",
+      "properties": {
+        "collaboratorUid": {
+          "type": "string",
+          "description": "UID of the collaborator taking vacation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "collaboratorName": {
+          "type": "string",
+          "description": "Name of the collaborator.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "team": {
+          "type": "string",
+          "description": "Team name of the collaborator.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "type": {
+          "type": "string",
+          "enum": ["integral", "fracionada"],
+          "description": "Full single period or split into up to 3 periods."
+        },
+        "periods": {
+          "type": "array",
+          "description": "1 to 3 vacation periods with startDate, endDate, and days."
+        },
+        "totalDays": {
+          "type": "integer",
+          "description": "Sum of days across all periods in this request (1 to 60)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Approval workflow status."
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Optional note from admin when rejecting a request.",
+          "maxLength": 300
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "UID of admin who approved or rejected.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "collaboratorUid",
+        "collaboratorName",
+        "team",
+        "type",
+        "periods",
+        "totalDays",
+        "status",
+        "rejectionReason",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EntitlementPeriod": {
+      "title": "EntitlementPeriod",
+      "description": "Vacation entitlement period configured for a collaborator (minDate, maxDate, balanceDays). Collaborators can have multiple periods.",
+      "type": "object",
+      "properties": {
+        "collaboratorUid": {
+          "type": "string",
+          "description": "UID of the collaborator this entitlement period belongs to.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "minDate": {
+          "type": "string",
+          "description": "Earliest allowed date for taking vacation in this period (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "maxDate": {
+          "type": "string",
+          "description": "Latest allowed date for taking vacation in this period (YYYY-MM-DD).",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "balanceDays": {
+          "type": "integer",
+          "description": "Vacation day balance available for this period (1 to 60)."
+        },
+        "label": {
+          "type": "string",
+          "description": "Optional descriptive label for the entitlement period.",
+          "maxLength": 60
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this entitlement period is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "collaboratorUid",
+        "minDate",
+        "maxDate",
+        "balanceDays",
+        "label",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Administrator registry documents keyed by Firebase Auth UID."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII profile per user."
+    },
+    "/teamMembers/{userId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Shared team member directory for calendar and balance tracking."
+    },
+    "/entitlementPeriods/{periodId}": {
+      "schema": { "$ref": "#/entities/EntitlementPeriod" },
+      "description": "Per-collaborator vacation entitlement periods supporting multiple cycles per collaborator."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GlobalSettings" },
+      "description": "Global application rules (document ID 'global')."
+    },
+    "/vacations/{vacationId}": {
+      "schema": { "$ref": "#/entities/VacationRequest" },
+      "description": "Team vacation requests and approved periods."
+    }
+  }
+}

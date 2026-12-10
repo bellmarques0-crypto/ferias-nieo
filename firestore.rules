@@ -1,0 +1,479 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedGoogleUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedGoogleUser() && request.auth.token.email == 'bellmarques0@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isFirstRunAdminClaim() {
+      return isSignedIn()
+        && request.auth.token.email == 'admin@ferias.local'
+        && !exists(/databases/$(database)/documents/admins/bootstrap_claimed);
+    }
+
+    function isActiveMember() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.isActive == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidDateStr(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidPeriodMap(p) {
+      return p is map
+        && p.keys().hasAll(['startDate', 'endDate', 'days'])
+        && p.keys().hasOnly(['startDate', 'endDate', 'days'])
+        && isValidDateStr(p.startDate)
+        && isValidDateStr(p.endDate)
+        && p.startDate <= p.endDate
+        && p.days is int
+        && p.days >= 1
+        && p.days <= 60;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminMember(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'team', 'vacationBalance', 'role', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'team', 'vacationBalance', 'minVacationDate', 'maxVacationDate', 'role', 'isActive', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && (!('username' in data) || (data.username is string && data.username.size() <= 60))
+        && data.displayName is string
+        && data.displayName.size() >= 2
+        && data.displayName.size() <= 100
+        && data.team is string
+        && data.team.size() >= 1
+        && data.team.size() <= 60
+        && data.vacationBalance is int
+        && data.vacationBalance >= 0
+        && data.vacationBalance <= 60
+        && (!('minVacationDate' in data) || data.minVacationDate == '' || isValidDateStr(data.minVacationDate))
+        && (!('maxVacationDate' in data) || data.maxVacationDate == '' || isValidDateStr(data.maxVacationDate))
+        && (!('minVacationDate' in data) || !('maxVacationDate' in data) || data.minVacationDate == '' || data.maxVacationDate == '' || data.minVacationDate <= data.maxVacationDate)
+        && data.role in ['admin', 'collaborator']
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'vacationWindowStart',
+          'vacationWindowEnd',
+          'registrationOpenDate',
+          'registrationCloseDate',
+          'maxSimultaneousPerTeam',
+          'teams',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'vacationWindowStart',
+          'vacationWindowEnd',
+          'registrationOpenDate',
+          'registrationCloseDate',
+          'maxSimultaneousPerTeam',
+          'teams',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isValidDateStr(data.vacationWindowStart)
+        && isValidDateStr(data.vacationWindowEnd)
+        && data.vacationWindowStart <= data.vacationWindowEnd
+        && isValidDateStr(data.registrationOpenDate)
+        && isValidDateStr(data.registrationCloseDate)
+        && data.registrationOpenDate <= data.registrationCloseDate
+        && data.maxSimultaneousPerTeam is int
+        && data.maxSimultaneousPerTeam >= 1
+        && data.maxSimultaneousPerTeam <= 50
+        && data.teams is list
+        && data.teams.size() >= 1
+        && data.teams.size() <= 30
+        && data.teams[0] is string
+        && data.teams[0].size() >= 1
+        && data.teams[0].size() <= 60
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVacation(data) {
+      return data.keys().hasAll([
+          'collaboratorUid',
+          'collaboratorName',
+          'team',
+          'type',
+          'periods',
+          'totalDays',
+          'status',
+          'rejectionReason',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'collaboratorUid',
+          'collaboratorName',
+          'team',
+          'type',
+          'periods',
+          'totalDays',
+          'status',
+          'rejectionReason',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.collaboratorUid)
+        && data.collaboratorName is string
+        && data.collaboratorName.size() >= 2
+        && data.collaboratorName.size() <= 100
+        && data.team is string
+        && data.team.size() >= 1
+        && data.team.size() <= 60
+        && data.type in ['integral', 'fracionada']
+        && data.periods is list
+        && data.periods.size() >= 1
+        && data.periods.size() <= 3
+        && (data.type == 'fracionada' || data.periods.size() == 1)
+        && isValidPeriodMap(data.periods[0])
+        && (data.periods.size() < 2 || isValidPeriodMap(data.periods[1]))
+        && (data.periods.size() < 3 || isValidPeriodMap(data.periods[2]))
+        && data.totalDays is int
+        && data.totalDays >= 1
+        && data.totalDays <= 60
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.rejectionReason is string
+        && data.rejectionReason.size() <= 300
+        && data.reviewedBy is string
+        && data.reviewedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntitlementPeriod(data) {
+      return data.keys().hasAll([
+          'collaboratorUid',
+          'minDate',
+          'maxDate',
+          'balanceDays',
+          'label',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'collaboratorUid',
+          'minDate',
+          'maxDate',
+          'balanceDays',
+          'label',
+          'isActive',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.collaboratorUid)
+        && isValidDateStr(data.minDate)
+        && isValidDateStr(data.maxDate)
+        && data.minDate <= data.maxDate
+        && data.balanceDays is int
+        && data.balanceDays >= 1
+        && data.balanceDays <= 60
+        && data.label is string
+        && data.label.size() <= 60
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidAdminMember(incoming(), userId)
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          (isAdmin() && userId != 'bootstrap_claimed')
+          || (
+            isFirstRunAdminClaim()
+            && (userId == request.auth.uid || userId == 'bootstrap_claimed')
+            && existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/admins/bootstrap_claimed)
+            && existsAfter(/databases/$(database)/documents/teamMembers/$(request.auth.uid))
+          )
+        );
+      allow update: if false;
+      allow delete: if isAdmin()
+        && isValidId(userId)
+        && userId != request.auth.uid
+        && userId != 'bootstrap_claimed';
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && isVerifiedGoogleUser())
+          || (isOwner(userId) && isFirstRunAdminClaim() && existsAfter(/databases/$(database)/documents/admins/bootstrap_claimed))
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /teamMembers/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (existing().isActive == true || isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && existing().isActive == true;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidTeamMember(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && isFirstRunAdminClaim()
+            && incoming().role == 'admin'
+            && incoming().isActive == true
+            && existsAfter(/databases/$(database)/documents/admins/bootstrap_claimed)
+          )
+          || (
+            isOwner(userId)
+            && isVerifiedGoogleUser()
+            && incoming().role == 'collaborator'
+            && incoming().vacationBalance == 30
+            && incoming().isActive == true
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidTeamMember(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'team', 'vacationBalance', 'minVacationDate', 'maxVacationDate', 'role', 'isActive', 'username', 'updatedAt']))
+          || (
+            isOwner(userId)
+            && existing().isActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'team', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && settingId == 'global';
+      allow list: if false;
+      allow create: if settingId == 'global'
+        && isValidSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isFirstRunAdminClaim()
+            && existsAfter(/databases/$(database)/documents/admins/bootstrap_claimed)
+          )
+        );
+      allow update: if isAdmin()
+        && settingId == 'global'
+        && isValidSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'vacationWindowStart',
+          'vacationWindowEnd',
+          'registrationOpenDate',
+          'registrationCloseDate',
+          'maxSimultaneousPerTeam',
+          'teams',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /vacations/{vacationId} {
+      allow get: if isSignedIn()
+        && isValidId(vacationId)
+        && (
+          existing().status in ['pending', 'approved']
+          || existing().collaboratorUid == request.auth.uid
+          || isAdmin()
+        );
+      allow list: if isSignedIn()
+        && (
+          existing().status in ['pending', 'approved']
+          || existing().collaboratorUid == request.auth.uid
+          || existing().reviewedBy == request.auth.uid
+          || isBootstrapAdmin()
+        );
+      allow create: if isSignedIn()
+        && isValidId(vacationId)
+        && isValidVacation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/teamMembers/$(incoming().collaboratorUid))
+        && (
+          (
+            isAdmin()
+            && incoming().status in ['pending', 'approved']
+            && (incoming().status == 'pending' ? incoming().reviewedBy == '' : incoming().reviewedBy == request.auth.uid)
+          )
+          || (
+            isActiveMember()
+            && incoming().collaboratorUid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().rejectionReason == ''
+            && incoming().reviewedBy == ''
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(vacationId)
+        && isValidVacation(incoming())
+        && incoming().collaboratorUid == existing().collaboratorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'reviewedBy', 'updatedAt'])
+                && incoming().status in ['approved', 'rejected', 'pending']
+                && incoming().reviewedBy == request.auth.uid
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['collaboratorName', 'team', 'type', 'periods', 'totalDays', 'status', 'rejectionReason', 'reviewedBy', 'updatedAt'])
+              )
+            )
+          )
+          || (
+            isActiveMember()
+            && existing().collaboratorUid == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['collaboratorName', 'team', 'type', 'periods', 'totalDays', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(vacationId)
+        && (
+          isAdmin()
+          || (isActiveMember() && existing().collaboratorUid == request.auth.uid && existing().status == 'pending')
+        );
+    }
+
+    match /entitlementPeriods/{periodId} {
+      allow get: if isSignedIn()
+        && isValidId(periodId)
+        && (existing().isActive == true || existing().collaboratorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (existing().isActive == true || existing().collaboratorUid == request.auth.uid);
+      allow create: if isAdmin()
+        && isValidId(periodId)
+        && isValidEntitlementPeriod(incoming())
+        && exists(/databases/$(database)/documents/teamMembers/$(incoming().collaboratorUid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(periodId)
+        && isValidEntitlementPeriod(incoming())
+        && incoming().collaboratorUid == existing().collaboratorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'minDate',
+          'maxDate',
+          'balanceDays',
+          'label',
+          'isActive',
+          'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(periodId);
+    }
+  }
+}

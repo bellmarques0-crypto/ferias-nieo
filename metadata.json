@@ -1,0 +1,6 @@
+{
+  "name": "Calendário de Férias do Time",
+  "description": "Sistema simples e visual para controle interno e organização das férias dos colaboradores.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
